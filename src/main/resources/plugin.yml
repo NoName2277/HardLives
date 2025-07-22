@@ -1,7 +1,7 @@
 name: HardLives
 version: '${project.version}'
 main: me.noname.hardlives.Main
-api-version: '1.19'
+api-version: '1.16'
 depend:
   - PlaceholderAPI
 commands:
