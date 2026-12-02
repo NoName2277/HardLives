@@ -20,6 +20,7 @@ public class HardApi {
 
 
     private final Main main;
+    private static final String TABLE = "hardlives_players";
 
 
     private NamespacedKey key = new NamespacedKey(Main.getProvidingPlugin(Main.class), "amount");
@@ -40,7 +41,7 @@ public class HardApi {
         }
 
         try (Statement statement = connection.createStatement()) {
-            statement.execute("CREATE TABLE IF NOT EXISTS hardLives (" +
+            statement.execute("CREATE TABLE IF NOT EXISTS "+TABLE+" (" +
                     "uuid VARCHAR(36) PRIMARY KEY, " +
                     "username VARCHAR(16) NOT NULL, " +
                     "lives INTEGER NOT NULL DEFAULT 0, " +
@@ -57,7 +58,7 @@ public class HardApi {
     }
 
     public void addPlayer(OfflinePlayer player) throws SQLException {
-        try (PreparedStatement preparedStatement = connection.prepareStatement("INSERT INTO hardLives (uuid, username) VALUES (?, ?)")) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement("INSERT INTO "+TABLE+" (uuid, username) VALUES (?, ?)")) {
             preparedStatement.setString(1, player.getUniqueId().toString());
             preparedStatement.setString(2, player.getName());
             preparedStatement.executeUpdate();
@@ -65,7 +66,7 @@ public class HardApi {
     }
 
     public boolean playerExists(OfflinePlayer player) throws SQLException {
-        try (PreparedStatement preparedStatement = connection.prepareStatement("SELECT * FROM hardLives WHERE uuid = ?")) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement("SELECT * FROM "+TABLE+" WHERE uuid = ?")) {
             preparedStatement.setString(1, player.getUniqueId().toString());
             ResultSet resultSet = preparedStatement.executeQuery();
             return resultSet.next();
@@ -75,18 +76,19 @@ public class HardApi {
     public void setLives(OfflinePlayer player, int lives) throws SQLException {
         if (!playerExists(player)) {
             addPlayer(player);
-        } else {
-            try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE hardLives SET lives = ? WHERE uuid = ?")) {
-                preparedStatement.setInt(1, lives);
-                preparedStatement.setString(2, player.getUniqueId().toString());
-                preparedStatement.executeUpdate();
-            }
+        }
+        try (PreparedStatement ps = connection.prepareStatement("UPDATE "+ TABLE +" SET lives = ? WHERE uuid = ?")) {
+            ps.setInt(1, lives);
+            ps.setString(2, player.getUniqueId().toString());
+            ps.executeUpdate();
+        }
+        if (player instanceof Player) {
             updateTab((Player) player);
         }
     }
 
     public int getLives(OfflinePlayer player) throws SQLException {
-        try (PreparedStatement preparedStatement = connection.prepareStatement("SELECT lives FROM hardLives WHERE uuid = ? ")) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement("SELECT lives FROM "+TABLE+" WHERE uuid = ? ")) {
             preparedStatement.setString(1, player.getUniqueId().toString());
             ResultSet resultSet = preparedStatement.executeQuery();
             if (resultSet.next()) {
@@ -101,7 +103,7 @@ public class HardApi {
         if (!playerExists(player)) {
             addPlayer(player);
         } else {
-            try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE hardLives SET lives = ? WHERE uuid = ?")) {
+            try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE "+TABLE+" SET lives = ? WHERE uuid = ?")) {
                 preparedStatement.setInt(1, getLives(player) + lives);
                 preparedStatement.setString(2, player.getUniqueId().toString());
                 preparedStatement.executeUpdate();
@@ -117,7 +119,7 @@ public class HardApi {
         if (!playerExists(player)) {
             addPlayer(player);
         } else {
-            try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE hardLives SET lives = ? WHERE uuid = ?")) {
+            try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE "+TABLE+" SET lives = ? WHERE uuid = ?")) {
                 preparedStatement.setInt(1, getLives(player) - lives);
                 preparedStatement.setString(2, player.getUniqueId().toString());
                 preparedStatement.executeUpdate();
@@ -125,24 +127,18 @@ public class HardApi {
         }
     }
 
-    public Timestamp getDeathTime(Player player) throws SQLException{
-        if(!isBanned(player)) return null;
-        try (PreparedStatement preparedStatement = connection.prepareStatement("SELECT respawn FROM hardLives WHERE uuid = ?")){
-            preparedStatement.setString(1, player.getUniqueId().toString());
-            try (ResultSet resultSet = preparedStatement.executeQuery()){
-                if(resultSet.next()){
-                    return resultSet.getTimestamp("respawn");
-                }else {
-                    return null;
-                }
-
+    public Timestamp getDeathTime(OfflinePlayer player) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("SELECT respawn FROM "+TABLE+" WHERE uuid = ?")) {
+            ps.setString(1, player.getUniqueId().toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getTimestamp("respawn") : null;
             }
         }
     }
 
     public void ban(Player player, Timestamp timestamp) throws SQLException {
         Bukkit.getLogger().info("Banowanie gracza: " + player.getDisplayName() + " na czas: " + timestamp);
-        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE hardLives SET respawn = ? WHERE uuid = ?")) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE "+TABLE+" SET respawn = ? WHERE uuid = ?")) {
             preparedStatement.setTimestamp(1, timestamp);
             preparedStatement.setString(2, player.getUniqueId().toString());
             preparedStatement.executeUpdate();
@@ -157,7 +153,7 @@ public class HardApi {
 
     public void unBan(OfflinePlayer player) throws SQLException {
         if(!isBanned(player)) return;
-        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE hardLives SET respawn = ? WHERE uuid = ?")){
+        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE "+TABLE+" SET respawn = ? WHERE uuid = ?")){
             preparedStatement.setTimestamp(1, null);
             preparedStatement.setString(2, player.getUniqueId().toString());
             preparedStatement.executeUpdate();
@@ -168,7 +164,7 @@ public class HardApi {
 
     public void unBanByName(OfflinePlayer player) throws SQLException {
         if(!isBanned(player)) return;
-        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE hardLives SET respawn = ? WHERE username = ?")){
+        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE "+TABLE+" SET respawn = ? WHERE username = ?")){
             preparedStatement.setTimestamp(1, null);
             preparedStatement.setString(2, player.getName());
             preparedStatement.executeUpdate();
@@ -178,24 +174,18 @@ public class HardApi {
     }
 
     public void unBanAll() throws SQLException {
-        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE hardLives SET respawn = null")) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement("UPDATE "+TABLE+" SET respawn = null")) {
             preparedStatement.executeUpdate();
         }
     }
 
-    public boolean isBanned(OfflinePlayer player){
-        try (PreparedStatement preparedStatement = connection.prepareStatement("SELECT respawn FROM hardLives WHERE uuid = ?")){
-            preparedStatement.setString(1, player.getUniqueId().toString());
-            try (ResultSet resultSet = preparedStatement.executeQuery()){
-                if(preparedStatement.executeQuery().next()){
-                    Timestamp respawnTime = resultSet.getTimestamp("respawn");
-                    return respawnTime != null;
-                }
+    public boolean isBanned(OfflinePlayer player) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("SELECT respawn FROM "+TABLE+" WHERE uuid = ?")) {
+            ps.setString(1, player.getUniqueId().toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getTimestamp("respawn") != null;
             }
-        } catch (SQLException e) {
-            throw new RuntimeException(e);
         }
-        return false;
     }
 
     public boolean hasLives(OfflinePlayer player) throws SQLException {

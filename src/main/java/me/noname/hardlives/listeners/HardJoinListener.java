@@ -28,11 +28,10 @@ public class HardJoinListener implements Listener {
                 api.setLives(player, plugin.getConfig().getInt("StartLives"));
             }
 
-            Timestamp now = new Timestamp(System.currentTimeMillis());
-            if (api.isBanned(player)) {
-                Timestamp banEndTime = api.getDeathTime(player);
-                if (banEndTime.compareTo(now) > 0) {
-                    player.kickPlayer("§cBrak żyć! Możesz dołączyć ponownie po: " + banEndTime);
+            Timestamp banEnd = api.getDeathTime(player);
+            if (banEnd != null) {
+                if (banEnd.after(new Timestamp(System.currentTimeMillis()))) {
+                    player.kickPlayer("§cBrak żyć! Możesz dołączyć ponownie po: " + banEnd);
                     return;
                 }
                 api.unBan(player);
@@ -41,6 +40,7 @@ public class HardJoinListener implements Listener {
             api.updateTab(player);
         } catch (SQLException e) {
             plugin.getLogger().severe("Błąd SQL podczas obsługi gracza: " + player.getName() + " - " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
