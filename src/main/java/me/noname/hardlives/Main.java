@@ -18,9 +18,10 @@ public final class Main extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        enable();
+
         getConfig().options().copyDefaults(true);
         saveDefaultConfig();
+        enable();
 
     }
 
